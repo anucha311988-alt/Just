@@ -1,0 +1,213 @@
+-- วางเป็น LocalScript ใน StarterPlayerScripts หรือรันผ่าน Executor ในแมพทดสอบ
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+-- ค่าเริ่มต้น
+local Config = {
+	FovEnabled = true,
+	FovRadius = 140,
+	WalkSpeed = 16,
+	JumpPower = 50,
+	HeadLockEnabled = false,
+	TeamCheck = true,
+	Smoothness = 0.25, -- 0.1 - 1 (ยิ่งมากยิ่งหันไว)
+}
+
+-- สร้าง GUI แบบกะทัดรัด
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "RivalsMiniPanel"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 230, 0, 240)
+mainFrame.Position = UDim2.new(0, 20, 0.5, -120)
+mainFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = mainFrame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -16, 0, 32)
+title.Position = UDim2.new(0, 8, 0, 4)
+title.BackgroundTransparency = 1
+title.Text = "Rivals Helper Panel"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = mainFrame
+
+-- วง FOV บนหน้าจอ
+local fovCircle = Instance.new("Frame")
+fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+fovCircle.Size = UDim2.fromOffset(Config.FovRadius * 2, Config.FovRadius * 2)
+fovCircle.BackgroundTransparency = 1
+fovCircle.Parent = screenGui
+
+local fovStroke = Instance.new("UIStroke")
+fovStroke.Color = Color3.fromRGB(0, 220, 255)
+fovStroke.Thickness = 1.5
+fovStroke.Transparency = 0.25
+fovStroke.Parent = fovCircle
+
+local fovCorner = Instance.new("UICorner")
+fovCorner.CornerRadius = UDim.new(1, 0)
+fovCorner.Parent = fovCircle
+
+local function makeToggle(text, yPos, defaultVal, callback)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -16, 0, 30)
+	btn.Position = UDim2.new(0, 8, 0, yPos)
+	btn.BackgroundColor3 = defaultVal and Color3.fromRGB(0, 140, 180) or Color3.fromRGB(45, 45, 52)
+	btn.Text = text .. ": " .. (defaultVal and "ON" or "OFF")
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamMedium
+	btn.TextSize = 13
+	btn.Parent = mainFrame
+
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	local state = defaultVal
+	btn.MouseButton1Click:Connect(function()
+		state = not state
+		btn.BackgroundColor3 = state and Color3.fromRGB(0, 140, 180) or Color3.fromRGB(45, 45, 52)
+		btn.Text = text .. ": " .. (state and "ON" or "OFF")
+		callback(state)
+	end)
+end
+
+local function makeBox(labelText, yPos, defaultNum, callback)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -16, 0, 30)
+	row.Position = UDim2.new(0, 8, 0, yPos)
+	row.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+	row.Parent = mainFrame
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.62, -6, 1, 0)
+	lbl.Position = UDim2.new(0, 8, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(220, 220, 225)
+	lbl.Font = Enum.Font.Gotham
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.new(0.35, -4, 0.76, 0)
+	box.Position = UDim2.new(0.63, 0, 0.12, 0)
+	box.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+	box.Text = tostring(defaultNum)
+	box.TextColor3 = Color3.fromRGB(255, 255, 255)
+	box.Font = Enum.Font.GothamBold
+	box.TextSize = 12
+	box.ClearTextOnFocus = false
+	box.Parent = row
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+
+	box.FocusLost:Connect(function()
+		local num = tonumber(box.Text)
+		if num then
+			callback(num)
+		else
+			box.Text = tostring(defaultNum)
+		end
+	end)
+end
+
+makeToggle("FOV Circle", 42, Config.FovEnabled, function(v)
+	Config.FovEnabled = v
+	fovCircle.Visible = v
+end)
+
+makeToggle("Head Lock (No Cam Lock)", 78, Config.HeadLockEnabled, function(v)
+	Config.HeadLockEnabled = v
+end)
+
+makeBox("FOV Size", 114, Config.FovRadius, function(num)
+	Config.FovRadius = math.clamp(num, 20, 500)
+	fovCircle.Size = UDim2.fromOffset(Config.FovRadius * 2, Config.FovRadius * 2)
+end)
+
+makeBox("WalkSpeed", 150, Config.WalkSpeed, function(num)
+	Config.WalkSpeed = math.clamp(num, 8, 120)
+end)
+
+makeBox("JumpPower", 186, Config.JumpPower, function(num)
+	Config.JumpPower = math.clamp(num, 16, 200)
+end)
+
+-- หาเป้าหมายที่ใกล้ศูนย์กลางจอที่สุดภายในวง FOV
+local function getClosestHeadInFov()
+	local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	local bestHead = nil
+	local bestDist = Config.FovRadius
+
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			if Config.TeamCheck and other.Team and player.Team and other.Team == player.Team then
+				continue
+			end
+			local char = other.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local head = char and char:FindFirstChild("Head")
+			if hum and hum.Health > 0 and head then
+				local screenPos, onScreen = camera:WorldToViewportPoint(head.Position)
+				if onScreen and screenPos.Z > 0 then
+					local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+					if dist <= bestDist then
+						bestDist = dist
+						bestHead = head
+					end
+				end
+			end
+		end
+	end
+
+	return bestHead
+end
+
+-- อัปเดตความเร็ว กระโดด และทิศทางตัวละคร (ไม่ล็อกกล้อง)
+RunService.RenderStepped:Connect(function()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+
+	if hum then
+		hum.WalkSpeed = Config.WalkSpeed
+		hum.UseJumpPower = true
+		hum.JumpPower = Config.JumpPower
+	end
+
+	fovCircle.Position = UDim2.new(0, camera.ViewportSize.X / 2, 0, camera.ViewportSize.Y / 2)
+
+	if Config.HeadLockEnabled and root then
+		local targetHead = getClosestHeadInFov()
+		if targetHead then
+			-- หันเฉพาะแนวแกน XZ ของตัวละครไปทางหัวเป้าหมาย โดยไม่เปลี่ยน CameraType หรือ CFrame ของกล้อง
+			local flatTarget = Vector3.new(targetHead.Position.X, root.Position.Y, targetHead.Position.Z)
+			local desiredCF = CFrame.lookAt(root.Position, flatTarget)
+			root.CFrame = root.CFrame:Lerp(desiredCF, Config.Smoothness)
+		end
+	end
+end)
+
+-- ปุ่มเปิด/ปิดเมนูด้วย RightShift
+UserInputService.InputBegan:Connect(function(input, gp)
+	if not gp and input.KeyCode == Enum.KeyCode.RightShift then
+		mainFrame.Visible = not mainFrame.Visible
+	end
+end)
